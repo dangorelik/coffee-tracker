@@ -76,7 +76,9 @@ function choice(label, name, value, options, newLabel) {
 
 /* ---------- screens ---------- */
 function inventory() {
-  const list = data.coffees.filter((c) => !c.finished);
+  // Open bags first, then freshest roast first; bags without a roast date go last.
+  const list = data.coffees.filter((c) => !c.finished)
+    .sort((a, b) => Number(b.open) - Number(a.open) || b.roastDate.localeCompare(a.roastDate));
   view.innerHTML = `
     <div class="row"><h1>Inventory</h1><a class="add" href="#/add">+ Add</a></div>
     <div class="muted">${list.length} ${list.length === 1 ? 'coffee' : 'coffees'} at home</div>
@@ -89,7 +91,7 @@ function inventory() {
           <span class="muted">${[c.type, c.bagSize && c.bagSize + ' g', c.pricePaid && '₪' + c.pricePaid].filter(Boolean).map(esc).join(' · ')}</span><br>
           ${freshness(c)}
         </span></a>
-        <button class="use" data-open="${esc(c.id)}" aria-pressed="${c.open}" aria-label="${esc(c.name)} is open">✓ ${c.open ? 'In use' : 'Mark in use'}</button>
+        <button class="use" data-open="${esc(c.id)}" aria-pressed="${c.open}" aria-label="${esc(c.name)} is open">✓ ${c.open ? 'Open' : 'Mark open'}</button>
       </div>`).join('')}`;
   view.querySelectorAll('[data-open]').forEach((b) => {
     b.onclick = async () => {
@@ -140,7 +142,7 @@ function details(c) {
       <div class="muted">${c.process.map(esc).join(' · ')}</div>
       <div class="muted">${[c.pricePaid && 'Paid ₪' + c.pricePaid, c.originalPrice && 'original ₪' + c.originalPrice, perKg(c) && perKg(c) + ' per kg'].filter(Boolean).map(esc).join(' · ')}</div>
     </div></div>
-    ${c.finished ? '' : `<button class="use wide" id="use" aria-pressed="${c.open}">✓ ${c.open ? 'In use' : 'Mark in use'}</button>`}
+    ${c.finished ? '' : `<button class="use wide" id="use" aria-pressed="${c.open}">✓ ${c.open ? 'Open' : 'Mark open'}</button>`}
     <h2>My recipe</h2>
     <div class="two">
       ${field('Grind setting', 'grind', c.grind)}
@@ -198,7 +200,7 @@ function details(c) {
   if (use) use.onclick = () => {
     c.open = !c.open;
     use.setAttribute('aria-pressed', c.open);
-    use.textContent = c.open ? '✓ In use' : '✓ Mark in use';
+    use.textContent = c.open ? '✓ Open' : '✓ Mark open';
     save();
   };
   const range = view.querySelector('#rating');
