@@ -37,3 +37,13 @@ input[type=range]{padding:0;border:0;background:none;accent-color:#6b3a20}
 .photo input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .photo img{max-width:100%;max-height:200px;border-radius:12px}
 .big{width:96px;height:116px}
+#preview{align-self:center;max-width:100%;max-height:200px;border-radius:12px}
+.item{background:#fff;border-radius:18px;border:2px solid transparent}
+.item.open{border-color:#245b2c}
+.item .card{background:none;padding-bottom:6px}
+.use{min-height:44px;margin:0 12px 12px;padding:0 16px;border-radius:22px;border:1px solid #8b817a;background:#fff;color:#655b55;font-size:15px;font-weight:600}
+.use[aria-pressed=true]{background:#245b2c;border-color:#245b2c;color:#fff}
+.use.wide{margin:0;width:100%}
+fieldset{margin:0;padding:0;border:0;min-width:0}
+legend{padding:0 0 6px;font-size:14px;color:#655b55}
+.link{display:inline-flex;align-items:center;min-height:44px;font-weight:600}

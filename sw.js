@@ -1,5 +1,5 @@
 // Fresh files when online, saved copies when offline.
-const CACHE = 'coffee-v1';
+const CACHE = 'coffee-v2';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon-192.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

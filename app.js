@@ -2,12 +2,15 @@
 
 const TYPES = ['Beans', 'Espresso Grind', 'Moka', 'Filter', 'Cold Brew', 'Black'];
 const NOTES = ['Caramel', 'Sweet', 'Cherry', 'Plum', 'Vanilla', 'Cocoa', 'Toffee', 'Honey', 'Chocolate', 'Dark chocolate', 'Citrus', 'Floral', 'Milk chocolate', 'Soft', 'Fruity'];
+const PROCESSES = ['Washed (Wet)', 'Natural (Dry)', 'Honey', 'Anaerobic Fermentation', 'Carbonic Maceration', 'Wet-Hulled'];
+const MAIN_LIST = 'wish';
 const TEXT_FIELDS = ['name', 'roastery', 'type', 'origin', 'roastDate', 'originalPrice', 'pricePaid', 'bagSize', 'grind', 'doseIn', 'drinkOut', 'brewTime', 'comments'];
 
 const view = document.getElementById('view');
 const nav = document.getElementById('nav');
 let db;
-let data = { coffees: [], wishes: [], settings: { grinder: '', machine: '', customNotes: [] } };
+let currentList = MAIN_LIST;
+let data = { coffees: [], wishes: [], lists: [], settings: { grinder: '', machine: '', customNotes: [] } };
 
 /* ---------- storage (everything stays on this phone) ---------- */
 function openDb() {
@@ -68,17 +71,30 @@ function inventory() {
     <div class="muted">${list.length} ${list.length === 1 ? 'coffee' : 'coffees'} at home</div>
     ${list.length ? '' : '<div class="card">No coffee yet. Tap <b>+ Add</b> to add your first bag.</div>'}
     ${list.map((c) => `
-      <a class="card coffee" href="#/coffee/${esc(c.id)}">${thumb(c)}<span>
-        <strong>${esc(c.name)}</strong>
-        <span class="muted">${esc(c.roastery)}</span><br>
-        <span class="muted">${[c.type, c.bagSize && c.bagSize + ' g', c.pricePaid && '₪' + c.pricePaid].filter(Boolean).map(esc).join(' · ')}</span><br>
-        ${freshness(c)}
-      </span></a>`).join('')}`;
+      <div class="item${c.open ? ' open' : ''}">
+        <a class="card coffee" href="#/coffee/${esc(c.id)}">${thumb(c)}<span>
+          <strong>${esc(c.name)}</strong>
+          <span class="muted">${esc(c.roastery)}</span><br>
+          <span class="muted">${[c.type, c.bagSize && c.bagSize + ' g', c.pricePaid && '₪' + c.pricePaid].filter(Boolean).map(esc).join(' · ')}</span><br>
+          ${freshness(c)}
+        </span></a>
+        <button class="use" data-open="${esc(c.id)}" aria-pressed="${c.open}" aria-label="${esc(c.name)} is open">✓ ${c.open ? 'In use' : 'Mark in use'}</button>
+      </div>`).join('')}`;
+  view.querySelectorAll('[data-open]').forEach((b) => {
+    b.onclick = async () => {
+      const c = byId(b.dataset.open);
+      c.open = !c.open;
+      await save();
+      const y = scrollY;
+      inventory();
+      scrollTo(0, y);
+    };
+  });
 }
 
 function history() {
   view.innerHTML = `
-    <h1>History</h1>
+    <div class="row"><h1>History</h1><a class="add" href="#/add/history">+ Add</a></div>
     <label>Search coffee or roastery<input type="search" id="q"></label>
     <label>Sort by<select id="sort"><option value="date">Newest first</option><option value="rating">Highest rating</option></select></label>
     <div id="list" style="display:contents"></div>`;
@@ -110,8 +126,10 @@ function details(c) {
       <h1 style="font-size:27px">${esc(c.name)}</h1>
       <div class="muted">${[c.roastery, c.origin].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="muted">${[c.type, c.roastDate && 'Roasted ' + shortDate(c.roastDate), c.bagSize && c.bagSize + ' g'].filter(Boolean).map(esc).join(' · ')}</div>
+      <div class="muted">${c.process.map(esc).join(' · ')}</div>
       <div class="muted">${[c.pricePaid && 'Paid ₪' + c.pricePaid, c.originalPrice && 'original ₪' + c.originalPrice, perKg(c) && perKg(c) + ' per kg'].filter(Boolean).map(esc).join(' · ')}</div>
     </div></div>
+    ${c.finished ? '' : `<button class="use wide" id="use" aria-pressed="${c.open}">✓ ${c.open ? 'In use' : 'Mark in use'}</button>`}
     <h2>My recipe</h2>
     <div class="two">
       ${field('Grind setting', 'grind', c.grind)}
@@ -165,6 +183,13 @@ function details(c) {
     details(c);
     scrollTo(0, y);
   };
+  const use = view.querySelector('#use');
+  if (use) use.onclick = () => {
+    c.open = !c.open;
+    use.setAttribute('aria-pressed', c.open);
+    use.textContent = c.open ? '✓ In use' : '✓ Mark in use';
+    save();
+  };
   const range = view.querySelector('#rating');
   const rate = () => {
     c.rating = Number(range.value);
@@ -174,6 +199,7 @@ function details(c) {
   range.onchange = () => { rate(); save(); };
   view.querySelector('#finish').onclick = async () => {
     c.finished = c.finished ? '' : today();
+    c.open = false;
     await save();
     location.hash = c.finished ? '#/history' : '#/inventory';
   };
@@ -185,27 +211,36 @@ function details(c) {
   };
 }
 
-function editor(c) {
+function editor(c, toHistory = false) {
   const isNew = !c;
+  const past = toHistory || Boolean(c?.finished);
+  const home = toHistory ? 'history' : 'inventory';
+  const process = c?.process || [];
   const v = c || { type: TYPES[0], bagSize: '250' };
   let photo = v.photo || '';
   const roasteries = [...new Set([...data.coffees.map((x) => x.roastery), ...data.wishes.filter((w) => w.kind === 'roastery').map((w) => w.name)].filter(Boolean))];
   view.innerHTML = `
-    <a class="back" href="#/${isNew ? 'inventory' : 'coffee/' + esc(v.id)}">‹ Cancel</a>
-    <h1>${isNew ? 'Add coffee' : 'Edit coffee'}</h1>
+    <a class="back" href="#/${isNew ? home : 'coffee/' + esc(v.id)}">‹ Cancel</a>
+    <h1>${isNew ? (toHistory ? 'Add to History' : 'Add coffee') : 'Edit coffee'}</h1>
     <form id="form" style="display:contents">
-      <div class="photo"><img id="preview" alt="Chosen photo" ${photo ? `src="${esc(photo)}"` : 'hidden'}><span>Take or choose a photo</span><input type="file" accept="image/*" id="photo" aria-label="Take or choose a photo"></div>
+      <img id="preview" alt="Chosen photo" ${photo ? `src="${esc(photo)}"` : 'hidden'}>
+      <div class="two">
+        <div class="photo">📷 Take photo<input type="file" accept="image/*" capture="environment" id="camera" aria-label="Take photo with camera"></div>
+        <div class="photo">From gallery<input type="file" accept="image/*" id="gallery" aria-label="Choose photo from gallery"></div>
+      </div>
       ${field('Coffee name', 'name', v.name, 'required')}
       ${field('Roastery', 'roastery', v.roastery, 'list="roasteries"')}
       <datalist id="roasteries">${roasteries.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
       <label>Type<select name="type">${TYPES.map((t) => `<option ${t === v.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <fieldset><legend>Processing (choose any)</legend><div class="tags">${PROCESSES.map((p) => `<button type="button" class="tag" data-process="${p}" aria-pressed="${process.includes(p)}">${p}</button>`).join('')}</div></fieldset>
+      ${past ? field('Date finished', 'finished', v.finished || today(), 'type="date" required') : ''}
       <div class="two">${field('Origin', 'origin', v.origin)}${field('Roast date', 'roastDate', v.roastDate, 'type="date"')}</div>
       <div class="two">${field('Original price (₪)', 'originalPrice', v.originalPrice, decimal)}${field('Price paid (₪)', 'pricePaid', v.pricePaid, decimal)}</div>
       <div class="two">${field('Bag size (g)', 'bagSize', v.bagSize, decimal)}<label>Price per 1 kg<output id="kg"></output></label></div>
       <div class="two">${field('Grind setting', 'grind', v.grind)}${field('Coffee in (g)', 'doseIn', v.doseIn, decimal)}</div>
       <div class="two">${field('Drink out (g)', 'drinkOut', v.drinkOut, decimal)}${field('Brew time (sec)', 'brewTime', v.brewTime, decimal)}</div>
       <label>Comments<textarea name="comments" rows="3">${esc(v.comments)}</textarea></label>
-      <button class="primary">${isNew ? 'Save to Inventory' : 'Save changes'}</button>
+      <button class="primary">${isNew ? 'Save to ' + (toHistory ? 'History' : 'Inventory') : 'Save changes'}</button>
     </form>`;
   const form = view.querySelector('#form');
   const price = () => {
@@ -214,7 +249,10 @@ function editor(c) {
   form.oninput = price;
   price();
   let loading = Promise.resolve();
-  view.querySelector('#photo').onchange = (e) => {
+  view.querySelectorAll('[data-process]').forEach((b) => {
+    b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
+  });
+  const pick = (e) => {
     const file = e.target.files[0];
     if (!file) return;
     loading = shrink(file).then((url) => {
@@ -224,16 +262,20 @@ function editor(c) {
       img.hidden = false;
     }).catch(() => alert('This photo could not be read. Try another one.'));
   };
+  view.querySelector('#camera').onchange = pick;
+  view.querySelector('#gallery').onchange = pick;
   form.onsubmit = async (e) => {
     e.preventDefault();
     await loading;
     const values = {};
     TEXT_FIELDS.forEach((k) => { values[k] = form.elements[k].value.trim(); });
     if (!values.name) return;
-    const coffee = c || { id: newId(), notes: [], rating: 0, finished: '' };
-    Object.assign(coffee, values, { photo });
+    const coffee = c || { id: newId(), notes: [], rating: 0, finished: '', open: false };
+    const chosen = [...view.querySelectorAll('[data-process][aria-pressed=true]')].map((b) => b.dataset.process);
+    Object.assign(coffee, values, { photo, process: chosen });
+    if (past) coffee.finished = form.elements.finished.value;
     if (isNew) data.coffees.unshift(coffee);
-    if (await save()) location.hash = isNew ? '#/inventory' : '#/coffee/' + coffee.id;
+    if (await save()) location.hash = isNew && !toHistory ? '#/inventory' : '#/coffee/' + coffee.id;
   };
 }
 
@@ -264,50 +306,123 @@ function roasteryStats(name) {
   return `${tried.length} ${tried.length === 1 ? 'coffee' : 'coffees'} tried${rated.length ? ' · average ★ ' + avg.toFixed(1) : ''}`;
 }
 
-function wishlist() {
+const allLists = () => [{ id: MAIN_LIST, name: 'Wish list' }, ...data.lists];
+function webAddress(typed) {
+  const t = typed.trim();
+  if (!t) return '';
+  try {
+    const url = new URL(/^https?:\/\//i.test(t) ? t : 'https://' + t);
+    return url.hostname.includes('.') ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+async function share(list) {
+  const items = data.wishes.filter((w) => w.list === list.id);
+  if (!items.length) return alert('This list is empty.');
+  const text = `${list.name}\n\n` + items.map((w) => `• ${w.name} (${w.kind})${w.note ? ' – ' + w.note : ''}${w.link ? '\n  ' + w.link : ''}`).join('\n');
+  try {
+    if (navigator.share) await navigator.share({ title: list.name, text });
+    else {
+      await navigator.clipboard.writeText(text);
+      alert('List copied. You can paste it into a message.');
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') alert('Could not share the list.');
+  }
+}
+
+function lists() {
+  const list = allLists().find((l) => l.id === currentList) || allLists()[0];
+  currentList = list.id;
   const section = (kind, title) => {
-    const list = data.wishes.filter((w) => w.kind === kind);
-    return `<h2>${title}</h2>` + (list.length ? list.map((w) => `
-      <a class="card" href="#/wish/${esc(w.id)}"><b style="font-size:18px">${esc(w.name)}</b>
-      <div class="muted">${[w.note, kind === 'roastery' && roasteryStats(w.name)].filter(Boolean).map(esc).join(' · ')}</div></a>`).join('')
-      : '<div class="muted">Nothing saved yet.</div>');
+    const items = data.wishes.filter((w) => w.list === list.id && w.kind === kind);
+    return `<h2>${title}</h2>` + (items.length ? items.map((w) => `
+      <div class="card row">
+        <div style="min-width:0"><b style="font-size:18px">${esc(w.name)}</b>
+          <div class="muted">${[w.note, kind === 'roastery' && roasteryStats(w.name)].filter(Boolean).map(esc).join(' · ')}</div>
+          ${w.link ? `<a class="link" href="${esc(w.link)}" target="_blank" rel="noopener noreferrer">Website ↗</a>` : ''}</div>
+        <a class="link" href="#/wish/${esc(w.id)}" aria-label="Edit ${esc(w.name)}">Edit</a>
+      </div>`).join('') : '<div class="muted">Nothing saved yet.</div>');
   };
   view.innerHTML = `
-    <h1>Wish list</h1>
+    <div class="row"><h1>Lists</h1><button class="add" id="share" style="border:0">Share</button></div>
+    <div class="tags">
+      ${allLists().map((l) => `<button class="tag" data-list="${esc(l.id)}" aria-pressed="${l.id === list.id}">${esc(l.name)}</button>`).join('')}
+      <button class="tag" id="newList">+ New list</button>
+    </div>
     <form id="form" class="card" style="display:flex;flex-direction:column;gap:10px">
-      <label>Save a<select name="kind"><option value="coffee">Coffee</option><option value="roastery">Roastery</option></select></label>
+      <label>Save a<select name="kind"><option value="roastery">Roastery</option><option value="coffee">Coffee</option></select></label>
       ${field('Name', 'name', '', 'required')}
+      ${field('Website (optional)', 'link', '', 'inputmode="url" autocapitalize="none"')}
       ${field('Note (optional)', 'note', '')}
-      <button class="primary">Add</button>
+      <button class="primary">Add to ${esc(list.name)}</button>
     </form>
-    ${section('coffee', 'Coffees to try')}
-    ${section('roastery', 'Roasteries')}`;
+    ${section('roastery', 'Roasteries')}
+    ${section('coffee', 'Coffees')}
+    ${list.id === MAIN_LIST ? '' : '<button class="secondary" id="rename">Rename list</button><button class="danger" id="remove">Delete list</button>'}`;
+  view.querySelector('#share').onclick = () => share(list);
+  view.querySelectorAll('[data-list]').forEach((b) => {
+    b.onclick = () => { currentList = b.dataset.list; lists(); };
+  });
+  view.querySelector('#newList').onclick = async () => {
+    const name = prompt('Name of the new list')?.trim();
+    if (!name) return;
+    const added = { id: newId(), name };
+    data.lists.push(added);
+    currentList = added.id;
+    await save();
+    lists();
+  };
   view.querySelector('#form').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target.elements;
     if (!f.name.value.trim()) return;
-    data.wishes.unshift({ id: newId(), kind: f.kind.value, name: f.name.value.trim(), note: f.note.value.trim() });
+    const link = webAddress(f.link.value);
+    if (f.link.value.trim() && !link) return alert('This website address does not look right.');
+    data.wishes.unshift({ id: newId(), list: list.id, kind: f.kind.value, name: f.name.value.trim(), note: f.note.value.trim(), link });
     await save();
-    wishlist();
+    lists();
+  };
+  if (list.id === MAIN_LIST) return;
+  view.querySelector('#rename').onclick = async () => {
+    const name = prompt('New name', list.name)?.trim();
+    if (!name) return;
+    list.name = name;
+    await save();
+    lists();
+  };
+  view.querySelector('#remove').onclick = async () => {
+    if (!confirm(`Delete the list "${list.name}" and everything in it?`)) return;
+    data.lists = data.lists.filter((l) => l.id !== list.id);
+    data.wishes = data.wishes.filter((w) => w.list !== list.id);
+    currentList = MAIN_LIST;
+    await save();
+    lists();
   };
 }
 
 function wishEditor(w) {
   view.innerHTML = `
-    <a class="back" href="#/wishlist">‹ Wish list</a>
+    <a class="back" href="#/wishlist">‹ Lists</a>
     <h1>Edit</h1>
     <form id="form" style="display:contents">
       ${field('Name', 'name', w.name, 'required')}
+      ${field('Website', 'link', w.link, 'inputmode="url" autocapitalize="none"')}
       ${field('Note', 'note', w.note)}
+      <label>List<select name="list">${allLists().map((l) => `<option value="${esc(l.id)}" ${l.id === w.list ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
       <button class="primary">Save changes</button>
     </form>
-    <button class="danger" id="delete">Remove from wish list</button>`;
+    <button class="danger" id="delete">Remove from list</button>`;
   view.querySelector('#form').onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target.elements;
     if (!f.name.value.trim()) return;
-    w.name = f.name.value.trim();
-    w.note = f.note.value.trim();
+    const link = webAddress(f.link.value);
+    if (f.link.value.trim() && !link) return alert('This website address does not look right.');
+    Object.assign(w, { name: f.name.value.trim(), note: f.note.value.trim(), link, list: f.list.value });
+    currentList = w.list;
     await save();
     location.hash = '#/wishlist';
   };
@@ -368,11 +483,19 @@ function clean(d) {
     out.notes = Array.isArray(c.notes) ? c.notes.filter((n) => typeof n === 'string') : [];
     out.rating = c.rating >= 1 && c.rating <= 5 ? Number(c.rating) : 0;
     out.finished = text(c.finished);
+    out.open = c.open === true;
+    out.process = Array.isArray(c.process) ? c.process.filter((p) => PROCESSES.includes(p)) : [];
     return out;
   });
-  const wishes = d.wishes.map((w) => ({ id: /^[a-z0-9]+$/.test(w.id) ? w.id : newId(), kind: w.kind === 'roastery' ? 'roastery' : 'coffee', name: text(w.name), note: text(w.note) }));
+  const lists = (d.lists || []).filter((l) => /^[a-z0-9]+$/.test(l.id) && l.id !== MAIN_LIST).map((l) => ({ id: l.id, name: text(l.name) }));
+  const wishes = d.wishes.map((w) => ({
+    id: /^[a-z0-9]+$/.test(w.id) ? w.id : newId(),
+    list: lists.some((l) => l.id === w.list) ? w.list : MAIN_LIST,
+    kind: w.kind === 'roastery' ? 'roastery' : 'coffee',
+    name: text(w.name), note: text(w.note), link: webAddress(text(w.link)),
+  }));
   const s = d.settings || {};
-  return { coffees, wishes, settings: { grinder: text(s.grinder), machine: text(s.machine), customNotes: (s.customNotes || []).filter((n) => typeof n === 'string') } };
+  return { coffees, wishes, lists, settings: { grinder: text(s.grinder), machine: text(s.machine), customNotes: (s.customNotes || []).filter((n) => typeof n === 'string') } };
 }
 
 /* ---------- navigation ---------- */
@@ -381,12 +504,12 @@ function render() {
   const coffee = id && byId(id);
   const wish = id && data.wishes.find((w) => w.id === id);
   let tab = '';
-  if (page === 'add') editor();
+  if (page === 'add') editor(null, id === 'history');
   else if (page === 'edit' && coffee) editor(coffee);
   else if (page === 'coffee' && coffee) details(coffee);
   else if (page === 'wish' && wish) wishEditor(wish);
   else if (page === 'history') { tab = page; history(); }
-  else if (page === 'wishlist') { tab = page; wishlist(); }
+  else if (page === 'wishlist') { tab = page; lists(); }
   else if (page === 'settings') { tab = page; settings(); }
   else { tab = 'inventory'; inventory(); }
   nav.hidden = !tab;
