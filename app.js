@@ -2,7 +2,8 @@
 
 const TYPES = ['Beans', 'Espresso Grind', 'Moka', 'Filter', 'Cold Brew', 'Black'];
 const NOTES = ['Caramel', 'Sweet', 'Cherry', 'Plum', 'Vanilla', 'Cocoa', 'Toffee', 'Honey', 'Chocolate', 'Dark chocolate', 'Citrus', 'Floral', 'Milk chocolate', 'Soft', 'Fruity'];
-const PROCESSES = ['Washed (Wet)', 'Natural (Dry)', 'Honey', 'Anaerobic Fermentation', 'Carbonic Maceration', 'Wet-Hulled'];
+const PROCESSES = ['Washed (Wet)', 'Natural (Dry)', 'Honey', 'Anaerobic Fermentation', 'Carbonic Maceration', 'Wet-Hulled', 'Supernatural'];
+const COUNTRIES = ['Bolivia', 'Brazil', 'Burundi', 'China', 'Colombia', 'Congo (DRC)', 'Costa Rica', 'Cuba', 'Dominican Republic', 'Ecuador', 'El Salvador', 'Ethiopia', 'Guatemala', 'Haiti', 'Honduras', 'India', 'Indonesia', 'Jamaica', 'Kenya', 'Laos', 'Malawi', 'Mexico', 'Myanmar', 'Nicaragua', 'Panama', 'Papua New Guinea', 'Peru', 'Philippines', 'Rwanda', 'Tanzania', 'Thailand', 'Timor-Leste', 'Uganda', 'United States (Hawaii)', 'Venezuela', 'Vietnam', 'Yemen', 'Zambia', 'Blend (several countries)'];
 const MAIN_LIST = 'wish';
 const TEXT_FIELDS = ['name', 'roastery', 'type', 'origin', 'roastDate', 'originalPrice', 'pricePaid', 'bagSize', 'grind', 'doseIn', 'drinkOut', 'brewTime', 'comments'];
 
@@ -62,6 +63,16 @@ function thumb(c, cls = '') {
 }
 const field = (label, name, value, attrs = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;
 const decimal = 'inputmode="decimal"';
+const NEW_VALUE = '__new__';
+/* A drop-down of known values, with a way to type a new one. */
+function choice(label, name, value, options, newLabel) {
+  const all = value && !options.includes(value) ? [value, ...options] : options;
+  return `<div style="display:flex;flex-direction:column;gap:8px;min-width:0"><label>${label}<select name="${name}">
+    <option value="">Choose…</option>
+    ${all.map((o) => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+    <option value="${NEW_VALUE}">${newLabel}</option></select></label>
+    <input name="${name}New" aria-label="${newLabel}" placeholder="Type it here" hidden></div>`;
+}
 
 /* ---------- screens ---------- */
 function inventory() {
@@ -218,7 +229,7 @@ function editor(c, toHistory = false) {
   const process = c?.process || [];
   const v = c || { type: TYPES[0], bagSize: '250' };
   let photo = v.photo || '';
-  const roasteries = [...new Set([...data.coffees.map((x) => x.roastery), ...data.wishes.filter((w) => w.kind === 'roastery').map((w) => w.name)].filter(Boolean))];
+  const roasteries = [...new Set([...data.coffees.map((x) => x.roastery), ...data.wishes.filter((w) => w.kind === 'roastery').map((w) => w.name)].filter(Boolean))].sort((a, b) => a.localeCompare(b));
   view.innerHTML = `
     <a class="back" href="#/${isNew ? home : 'coffee/' + esc(v.id)}">‹ Cancel</a>
     <h1>${isNew ? (toHistory ? 'Add to History' : 'Add coffee') : 'Edit coffee'}</h1>
@@ -229,16 +240,20 @@ function editor(c, toHistory = false) {
         <div class="photo">From gallery<input type="file" accept="image/*" id="gallery" aria-label="Choose photo from gallery"></div>
       </div>
       ${field('Coffee name', 'name', v.name, 'required')}
-      ${field('Roastery', 'roastery', v.roastery, 'list="roasteries"')}
-      <datalist id="roasteries">${roasteries.map((r) => `<option value="${esc(r)}">`).join('')}</datalist>
+      ${choice('Roastery', 'roastery', v.roastery, roasteries, '+ New roastery')}
       <label>Type<select name="type">${TYPES.map((t) => `<option ${t === v.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <fieldset><legend>Processing (choose any)</legend><div class="tags">${PROCESSES.map((p) => `<button type="button" class="tag" data-process="${p}" aria-pressed="${process.includes(p)}">${p}</button>`).join('')}</div></fieldset>
       ${past ? field('Date finished', 'finished', v.finished || today(), 'type="date" required') : ''}
-      <div class="two">${field('Origin', 'origin', v.origin)}${field('Roast date', 'roastDate', v.roastDate, 'type="date"')}</div>
+      ${choice('Origin country', 'origin', v.origin, COUNTRIES, '+ Other country')}
+      ${field('Roast date', 'roastDate', v.roastDate, 'type="date"')}
       <div class="two">${field('Original price (₪)', 'originalPrice', v.originalPrice, decimal)}${field('Price paid (₪)', 'pricePaid', v.pricePaid, decimal)}</div>
       <div class="two">${field('Bag size (g)', 'bagSize', v.bagSize, decimal)}<label>Price per 1 kg<output id="kg"></output></label></div>
       <div class="two">${field('Grind setting', 'grind', v.grind)}${field('Coffee in (g)', 'doseIn', v.doseIn, decimal)}</div>
       <div class="two">${field('Drink out (g)', 'drinkOut', v.drinkOut, decimal)}${field('Brew time (sec)', 'brewTime', v.brewTime, decimal)}</div>
+      ${toHistory ? `<div class="card">
+        <div class="row"><h2 style="margin:0">My rating</h2><span class="score" id="score">Not rated</span></div>
+        <input type="range" id="rating" aria-label="Rating from 1 to 5" min="1" max="5" step="0.1" value="3">
+        <div class="row muted"><span>1.0</span><span>5.0</span></div></div>` : ''}
       <label>Comments<textarea name="comments" rows="3">${esc(v.comments)}</textarea></label>
       <button class="primary">${isNew ? 'Save to ' + (toHistory ? 'History' : 'Inventory') : 'Save changes'}</button>
     </form>`;
@@ -248,6 +263,19 @@ function editor(c, toHistory = false) {
   };
   form.oninput = price;
   price();
+  form.querySelectorAll('select[name=roastery], select[name=origin]').forEach((select) => {
+    const input = form.elements[select.name + 'New'];
+    select.onchange = () => {
+      input.hidden = select.value !== NEW_VALUE;
+      if (!input.hidden) input.focus();
+    };
+  });
+  let rating = 0;
+  const range = view.querySelector('#rating');
+  if (range) range.oninput = range.onchange = () => {
+    rating = Number(range.value);
+    view.querySelector('#score').textContent = '★ ' + rating.toFixed(1);
+  };
   let loading = Promise.resolve();
   view.querySelectorAll('[data-process]').forEach((b) => {
     b.onclick = () => b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
@@ -268,12 +296,16 @@ function editor(c, toHistory = false) {
     e.preventDefault();
     await loading;
     const values = {};
-    TEXT_FIELDS.forEach((k) => { values[k] = form.elements[k].value.trim(); });
+    TEXT_FIELDS.forEach((k) => {
+      const value = form.elements[k].value;
+      values[k] = (value === NEW_VALUE ? form.elements[k + 'New'].value : value).trim();
+    });
     if (!values.name) return;
     const coffee = c || { id: newId(), notes: [], rating: 0, finished: '', open: false };
     const chosen = [...view.querySelectorAll('[data-process][aria-pressed=true]')].map((b) => b.dataset.process);
     Object.assign(coffee, values, { photo, process: chosen });
     if (past) coffee.finished = form.elements.finished.value;
+    if (toHistory) coffee.rating = rating;
     if (isNew) data.coffees.unshift(coffee);
     if (await save()) location.hash = isNew && !toHistory ? '#/inventory' : '#/coffee/' + coffee.id;
   };

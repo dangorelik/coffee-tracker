@@ -47,3 +47,4 @@ input[type=range]{padding:0;border:0;background:none;accent-color:#6b3a20}
 fieldset{margin:0;padding:0;border:0;min-width:0}
 legend{padding:0 0 6px;font-size:14px;color:#655b55}
 .link{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+input[hidden]{display:none}
