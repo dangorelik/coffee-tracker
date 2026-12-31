@@ -76,9 +76,9 @@ function choice(label, name, value, options, newLabel) {
 
 /* ---------- screens ---------- */
 function inventory() {
-  // Open bags first, then freshest roast first; bags without a roast date go last.
+  // Open bags first, then oldest roast first; bags without a roast date go last.
   const list = data.coffees.filter((c) => !c.finished)
-    .sort((a, b) => Number(b.open) - Number(a.open) || b.roastDate.localeCompare(a.roastDate));
+    .sort((a, b) => Number(b.open) - Number(a.open) || (a.roastDate || '9999').localeCompare(b.roastDate || '9999'));
   view.innerHTML = `
     <div class="row"><h1>Inventory</h1><a class="add" href="#/add">+ Add</a></div>
     <div class="muted">${list.length} ${list.length === 1 ? 'coffee' : 'coffees'} at home</div>
