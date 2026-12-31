@@ -16,7 +16,7 @@ nav a[aria-current]{background:#f0e6de;color:#6b3a20;font-weight:700}
 .thumb{width:76px;height:92px;border-radius:12px;object-fit:cover;background:#e9d9c8;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;color:#6b3a20}
 .badge{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:10px;font-size:13px;font-weight:600;background:#e3f0e4;color:#245b2c}
 .badge.old{background:#fbead2;color:#7a4a00}
-.score{color:#8a5008;font-weight:700;font-size:17px}
+.score{color:#b8860b;font-weight:700;font-size:17px}
 button,.button{font-family:inherit;cursor:pointer}
 .primary,.secondary,.danger{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border-radius:26px;border:1px solid #6b3a20;font-weight:600;font-size:17px}
 .primary{background:#6b3a20;color:#fff}
@@ -48,3 +48,4 @@ fieldset{margin:0;padding:0;border:0;min-width:0}
 legend{padding:0 0 6px;font-size:14px;color:#655b55}
 .link{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 input[hidden]{display:none}
+#rating{accent-color:#d4a017}

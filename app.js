@@ -375,7 +375,7 @@ function lists() {
     return `<h2>${title}</h2>` + (items.length ? items.map((w) => `
       <div class="card row">
         <div style="min-width:0"><b style="font-size:18px">${esc(w.name)}</b>
-          <div class="muted">${[w.note, kind === 'roastery' && roasteryStats(w.name)].filter(Boolean).map(esc).join(' · ')}</div>
+          <div class="muted">${[w.note, kind === 'roastery' && roasteryStats(w.name)].filter(Boolean).map(esc).join(' · ').replace(/★ [\d.]+/, '<span class="score">$&</span>')}</div>
           ${w.link ? `<a class="link" href="${esc(w.link)}" target="_blank" rel="noopener noreferrer">Website ↗</a>` : ''}</div>
         <a class="link" href="#/wish/${esc(w.id)}" aria-label="Edit ${esc(w.name)}">Edit</a>
       </div>`).join('') : '<div class="muted">Nothing saved yet.</div>');
